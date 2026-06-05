@@ -64,7 +64,8 @@ public class BenzenoidCollectionPane extends Tab {
     private ArrayList<Benzenoid> molecules;
     private ArrayList<Benzenoid> selectedMolecules;
 
-    private FlowPane flowPane;
+    private static final int PAGE_SIZE = 50;
+    private boolean dirty = true;
 
     private BenzenoidPane hoveringPane;
 
@@ -200,6 +201,7 @@ public class BenzenoidCollectionPane extends Tab {
         molecules.add(molecule);
         displayTypes.add(displayType);
         selectedBenzenoidPanes.clear();
+        dirty = true;
     }
 
     public void addSelectedBenzenoidPane(BenzenoidPane benzenoidPane) {
@@ -220,7 +222,8 @@ public class BenzenoidCollectionPane extends Tab {
 
     public void refresh() {
 
-        System.out.println("refresh() 2 !");
+        if (!dirty) return;
+        dirty = false;
 
         gridPane = new GridPane();
 
@@ -250,18 +253,7 @@ public class BenzenoidCollectionPane extends Tab {
 
         gridPane.getRowConstraints().addAll(row1, row2, row3, row4);
 
-        ScrollPane scrollPane = new ScrollPane();
-
-        scrollPane.setFitToHeight(true);
-        scrollPane.setFitToWidth(true);
-
-        flowPane = new FlowPane();
-
-        flowPane.getChildren().clear();
-
-        flowPane.setHgap(20);
-        flowPane.setVgap(20);
-        flowPane.setPadding(new Insets(10));
+        StackPane displayArea = new StackPane(new ProgressIndicator(-1));
 
         benzenoidPanes.clear();
 
@@ -409,10 +401,23 @@ protected Void call() {
             case FAILED:
             case CANCELLED:
             case SUCCEEDED:
-                flowPane.getChildren().clear();
-                for (BenzenoidPane pane : benzenoidPanes) {
-                    flowPane.getChildren().add(pane);
-                }
+                int pageCount = Math.max(1, (int) Math.ceil((double) benzenoidPanes.size() / PAGE_SIZE));
+                Pagination pagination = new Pagination(pageCount, 0);
+                pagination.setPageFactory(pageIndex -> {
+                    FlowPane page = new FlowPane();
+                    page.setHgap(20);
+                    page.setVgap(20);
+                    page.setPadding(new Insets(10));
+                    int start = pageIndex * PAGE_SIZE;
+                    int end = Math.min(start + PAGE_SIZE, benzenoidPanes.size());
+                    for (int i = start; i < end; i++) {
+                        page.getChildren().add(benzenoidPanes.get(i));
+                    }
+                    ScrollPane sp = new ScrollPane(page);
+                    sp.setFitToWidth(true);
+                    return sp;
+                });
+                displayArea.getChildren().setAll(pagination);
                 break;
 
             default:
@@ -431,13 +436,7 @@ protected Void call() {
 
     gridPane.setPrefWidth(gridPane.getPrefWidth());
 
-    scrollPane.setFitToHeight(true);
-    scrollPane.setFitToWidth(true);
-
-    scrollPane.setPrefWidth(1400);
-
-    scrollPane.setContent(flowPane);
-    gridPane.add(scrollPane, 0, 0, 1, 4);
+    gridPane.add(displayArea, 0, 0, 1, 4);
 
     borderPane = new BorderPane();
     selectedArea = null;
@@ -615,6 +614,7 @@ protected Void call() {
 
         selectedBenzenoidPanes.clear();
 
+        dirty = true;
         refresh();
     }
 
@@ -717,6 +717,7 @@ protected Void call() {
             molecules.sort(Collections.reverseOrder());
         else
             Collections.sort(molecules);
+        dirty = true;
         refresh();
     }
 

@@ -22,6 +22,7 @@ class InteractionListBox extends VBox {
     private static ArrayList<InteractionItem> interactions = new ArrayList<>();
     private int selectedIndex;
     private Button addButton;
+    private ObservableList<GridPane> observableItems;
 
     public InteractionListBox(PatternsEditionPane patternsEditionPane) {
         super(5.0);
@@ -40,6 +41,8 @@ class InteractionListBox extends VBox {
 
     private void buildListView() {
         listView = new ListView<>();
+        observableItems = FXCollections.observableArrayList();
+        listView.setItems(observableItems);
         listView.setOnMouseClicked(event -> {
             GridPane selection = listView.getSelectionModel().getSelectedItem();
             if (selection != null) {
@@ -96,13 +99,12 @@ class InteractionListBox extends VBox {
         pane.add(button, 1, 0);
         button.setAlignment(Pos.BASELINE_RIGHT);
 
-        interactions.add (item);
+        interactions.add(item);
 
         boxItems.add(pane);
-        ObservableList<GridPane> items = FXCollections.observableArrayList(boxItems);
-        listView.setItems(items);
+        observableItems.add(pane);
 
-        listView.getSelectionModel().select(items.size()-1);
+        listView.getSelectionModel().select(observableItems.size()-1);
         select(interactions.size()-1);
     }
 
@@ -119,11 +121,10 @@ class InteractionListBox extends VBox {
         pane.add(button, 1, 0);
         button.setAlignment(Pos.BASELINE_RIGHT);
 
-        interactions.set(selectedIndex,item);
+        interactions.set(selectedIndex, item);
 
-        boxItems.set(selectedIndex,pane);
-        ObservableList<GridPane> items = FXCollections.observableArrayList(boxItems);
-        listView.setItems(items);
+        boxItems.set(selectedIndex, pane);
+        observableItems.set(selectedIndex, pane);
 
         listView.getSelectionModel().select(selectedIndex);
         select(selectedIndex);
@@ -131,8 +132,7 @@ class InteractionListBox extends VBox {
 
     void removeEntry(int index) {
         boxItems.remove(index);
-        ObservableList<GridPane> items = FXCollections.observableArrayList(boxItems);
-        listView.setItems(items);
+        observableItems.remove(index);
 
         interactions.remove(index);
 

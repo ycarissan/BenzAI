@@ -45,8 +45,6 @@ public class FilteringPane extends ScrollPaneWithPropertyList {
 
 	private Label titleLabel;
 
-	private int indexFiltering;
-	
 	private boolean canStartFiltering;
 	private final Label alreadyFilteredLabel = new Label("");
 	private final Label alreadyFilteredNumberLabel = new Label("");
@@ -208,13 +206,15 @@ public class FilteringPane extends ScrollPaneWithPropertyList {
 							alreadyFilteredLabel.setText("/ " + nbMolecules + " already filtered");
 						});
 						for (int i = 0; i < collectionPane.getMolecules().size(); i++) {
-							indexFiltering = i;
 							Benzenoid molecule = collectionPane.getMolecules().get(i);
 							if (Filter.testAll(molecule, getModelPropertySet())) {
 								DisplayType displayType = collectionPane.getDisplayType(i);
 								newCollectionPane.addBenzenoid(molecule, displayType);
 							}
-							Platform.runLater(() -> alreadyFilteredNumberLabel.setText(String.valueOf(indexFiltering + 1)));
+							if (i % 100 == 0 || i == collectionPane.getMolecules().size() - 1) {
+								final int current = i + 1;
+								Platform.runLater(() -> alreadyFilteredNumberLabel.setText(String.valueOf(current)));
+							}
 						}
 						return null;
 					}

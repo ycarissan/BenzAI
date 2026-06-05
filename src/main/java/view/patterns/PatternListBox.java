@@ -19,6 +19,7 @@ class PatternListBox extends VBox {
     private int patternId; // the nest pattern id
     private ArrayList<GridPane> boxItems;
     private ArrayList<PatternGroup> patternGroups;
+    private ObservableList<GridPane> observableItems;
     private int selectedIndex;
 
     public PatternListBox (PatternsEditionPane patternsEditionPane) {
@@ -39,6 +40,8 @@ class PatternListBox extends VBox {
 
     private void buildListView() {
         listView = new ListView<>();
+        observableItems = FXCollections.observableArrayList();
+        listView.setItems(observableItems);
         listView.setOnMouseClicked(event -> {
             GridPane selection = listView.getSelectionModel().getSelectedItem();
             if (selection != null) {
@@ -112,20 +115,18 @@ class PatternListBox extends VBox {
         button.setAlignment(Pos.BASELINE_RIGHT);
 
         boxItems.add(pane);
-        ObservableList<GridPane> items = FXCollections.observableArrayList(boxItems);
-        listView.setItems(items);
+        observableItems.add(pane);
 
         patternGroups.add(newPattern);
 
-        listView.getSelectionModel().select(items.size()-1);
+        listView.getSelectionModel().select(observableItems.size()-1);
         select(patternGroups.size()-1);
     }
 
 
     void removeEntry(int index) {
         boxItems.remove(index);
-        ObservableList<GridPane> items = FXCollections.observableArrayList(boxItems);
-        listView.setItems(items);
+        observableItems.remove(index);
 
         for (int i = index+1; i < patternGroups.size(); i++) {
             patternGroups.get(i).decrementIndex();
