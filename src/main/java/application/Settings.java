@@ -16,7 +16,13 @@ public class Settings {
 	private double height;
 	
 	private boolean displayHomeWindow;
-	
+
+	/*
+	 * Display properties
+	 */
+
+	private int pageSize = 50;
+
 	/*
 	 * Generation's properties
 	 */
@@ -29,7 +35,7 @@ public class Settings {
 	 * Getters and setters
 	 */
 
-	boolean remembersSize() {
+	public boolean remembersSize() {
 		return rememberSize;
 	}
 
@@ -77,12 +83,20 @@ public class Settings {
 		this.nbMaxSolutions = nbMaxSolutions;
 	}
 
-	boolean isDisplayHomeWindow() {
+	public boolean isDisplayHomeWindow() {
 		return displayHomeWindow;
 	}
 
-	private void setDisplayHomeWindow(boolean displayHomeWindow) {
+	public void setDisplayHomeWindow(boolean displayHomeWindow) {
 		this.displayHomeWindow = displayHomeWindow;
+	}
+
+	public int getPageSize() {
+		return pageSize > 0 ? pageSize : 50;
+	}
+
+	public void setPageSize(int pageSize) {
+		this.pageSize = pageSize;
 	}
 	
 	/*
@@ -139,6 +153,10 @@ public class Settings {
 				else if (splittedLine[0].contentEquals("home-window")) {
 					settings.setDisplayHomeWindow(Boolean.parseBoolean(splittedLine[1]));
 				}
+
+				else if ("page-size".equals(splittedLine[0])) {
+					settings.setPageSize(Integer.parseInt(splittedLine[1]));
+				}
 			}
 
 			reader.close();
@@ -173,7 +191,10 @@ public class Settings {
 			writer.write("height: " + height + "\n");
 
 			writer.write("home-window: " + displayHomeWindow + "\n\n");
-			
+
+			writer.write("# Display properties\n\n");
+			writer.write("page-size: " + pageSize + "\n\n");
+
 			writer.write("# Generation's properties\n\n");
 
 			if (generationTime > 0 && timeUnit != null) {

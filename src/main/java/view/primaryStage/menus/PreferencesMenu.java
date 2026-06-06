@@ -5,6 +5,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 import solveur.Aromaticity.RIType;
@@ -12,6 +13,7 @@ import view.collections.BenzenoidCollectionsManagerPane;
 import view.collections.IRSpectraParameterPane;
 import view.groups.AromaticityDisplayType;
 import view.groups.AromaticityGroup;
+import view.preferences.PreferencesPane;
 
 public class PreferencesMenu {
 
@@ -93,9 +95,23 @@ public class PreferencesMenu {
 		MenuItem generationPreferencesItem = new MenuItem("Generation preferences");
 		generationPreferencesItem.setOnAction(e -> app.switchMode(app.getPanes().getGenerationPreferencesPane()));
 
+		MenuItem preferencesWindowItem = new MenuItem("Préférences...");
+		preferencesWindowItem.setOnAction(e -> {
+			PreferencesPane root = new PreferencesPane(app);
+			Stage stage = new Stage();
+			stage.setTitle("Préférences");
+			stage.setWidth(550);
+			stage.setHeight(380);
+			stage.setResizable(false);
+			Scene scene = new Scene(root);
+			scene.getStylesheets().add("/resources/style/application.css");
+			stage.setScene(scene);
+			stage.show();
+		});
+
 		aromaticityDisplayMenu.getItems().addAll(localColorScaleItem, globalColorScaleItem);
-		preferencesMenu.getItems().addAll(aromaticityDisplayMenu, riMenu, irSpectraParameterItem, windowMenu,
-				generationPreferencesItem);
+		preferencesMenu.getItems().addAll(preferencesWindowItem, new SeparatorMenuItem(),
+				aromaticityDisplayMenu, riMenu, irSpectraParameterItem, windowMenu, generationPreferencesItem);
 
 		CheckMenuItem rememberResizeItem = new CheckMenuItem("Remember windows size");
 

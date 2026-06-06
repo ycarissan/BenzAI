@@ -1,7 +1,5 @@
 package view.collections;
 
-import javafx.concurrent.Service;
-import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
@@ -64,8 +62,12 @@ public class BenzenoidCollectionPane extends Tab {
     private ArrayList<Benzenoid> molecules;
     private ArrayList<Benzenoid> selectedMolecules;
 
-    private static final int PAGE_SIZE = 50;
+    private int getPageSize() {
+        return parent.getApplication().getSettings().getPageSize();
+    }
     private boolean dirty = true;
+    private StackPane displayArea;
+    private int currentPageIndex = 0;
 
     private BenzenoidPane hoveringPane;
 
@@ -194,7 +196,7 @@ public class BenzenoidCollectionPane extends Tab {
         molecules = new ArrayList<>();
         selectedMolecules = new ArrayList<>();
 
-        refresh();
+        buildLayout();
     }
 
     public void addBenzenoid(Benzenoid molecule, DisplayType displayType) {
@@ -220,288 +222,197 @@ public class BenzenoidCollectionPane extends Tab {
         return this.getText();
     }
 
-    public void refresh() {
-
-        if (!dirty) return;
+    private void buildLayout() {
         dirty = false;
 
         gridPane = new GridPane();
-
+        gridPane.setPrefWidth(1400);
         gridPane.setPadding(new Insets(20));
         gridPane.setHgap(25);
         gridPane.setVgap(15);
 
         ColumnConstraints col1 = new ColumnConstraints();
         col1.setPercentWidth(85);
-
         ColumnConstraints col2 = new ColumnConstraints();
         col2.setPercentWidth(15);
-
         gridPane.getColumnConstraints().addAll(col1, col2);
 
         RowConstraints row1 = new RowConstraints();
         row1.setPercentHeight(5);
-
         RowConstraints row2 = new RowConstraints();
         row2.setPercentHeight(55);
-
         RowConstraints row3 = new RowConstraints();
         row3.setPercentHeight(5);
-
         RowConstraints row4 = new RowConstraints();
         row4.setPercentHeight(35);
-
         gridPane.getRowConstraints().addAll(row1, row2, row3, row4);
 
-        StackPane displayArea = new StackPane(new ProgressIndicator(-1));
+        displayArea = new StackPane();
 
-        benzenoidPanes.clear();
-
-        BenzenoidCollectionPane collectionPane = this;
-
-        final Service<Void> calculateService = new Service<>() {
-
-@Override
-protected Task<Void> createTask() {
-return new Task<>() {
-
-@Override
-protected Void call() {
-
-    int index = 0;
-
-    for (int i = 0; i < molecules.size(); i++) {
-
-        Benzenoid molecule = molecules.get(i);
-        DisplayType displayType = displayTypes.get(i);
-
-        MoleculeGroup group;
-        String description = molecule.getDescription();
-        if (description == null) {
-          description = "";
-        }
-
-        try {
-
-            switch (displayType) {
-                case RE_LIN: {
-                    Aromaticity aromaticity = molecule.getAromaticity().get();
-
-                    double[][] circuits = aromaticity.getLocalCircuits();
-
-                    for (int j = 0; j < circuits.length; j++) {
-                        System.out.print("H" + j + " : ");
-                        for (int k = 0; k < circuits[j].length; k++) {
-                            System.out.print(circuits[j][k] + " ");
-                        }
-                        System.out.println();
-                    }
-
-                    for (int j = 0; j < molecule.getNbHexagons(); j++) {
-                        System.out.println("H_" + j + " = " + aromaticity.getLocalAromaticity()[j]);
-                    }
-
-                    group = new AromaticityGroup(molecule, aromaticity);
-                }
-                break;
-
-                case RE_LIN_FAN: {
-                    Aromaticity aromaticity = LinFanAlgorithm.computeEnergy(molecule);
-                    aromaticity.normalize(molecule.getNbKekuleStructures());
-
-                    double[][] circuits = aromaticity.getLocalCircuits();
-
-                    for (int j = 0; j < circuits.length; j++) {
-                        System.out.print("H" + j + " : ");
-                        for (int k = 0; k < circuits[j].length; k++) {
-                            System.out.print(circuits[j][k] + " ");
-                        }
-                        System.out.println();
-                    }
-
-                    for (int j = 0; j < molecule.getNbHexagons(); j++) {
-                        System.out.println("H_" + j + " = " + aromaticity.getLocalAromaticity()[j]);
-                    }
-
-                    group = new AromaticityGroup(molecule, aromaticity);
-                }
-                break;
-
-                case NICS_U:
-                    group = new NicsGroup(molecule,"U");
-                    description += "U";
-                    break;
-
-                case NICS_R:
-                    group = new NicsGroup(molecule,"R");
-                    description += "R";
-                    break;
-
-                case CLAR_COVER:
-                    group = new ClarCoverGroup(molecule, molecule.getClarCoverSolution());
-                    break;
-
-                case KEKULE:
-                    int[][] kekuleStructure = molecule.getKekuleStructures().get(index);
-                    group = new KekuleStructureGroup(molecule, kekuleStructure);
-                    description += "structure " + (index + 1);
-                    break;
-
-                case CLAR_COVER_FIXED:
-                    group = new ClarCoverFixedBondGroup(molecule, molecule.getClarCoverSolution(),
-                            molecule.getFixedBonds(), molecule.getFixedCircles());
-                    break;
-
-                case RBO:
-                    group = new RBOGroup(molecule);
-                    break;
-
-                case RADICALAR:
-                    group = new RadicalarClarCoverGroup(molecule);
-                    break;
-
-                case IMS2D1A_R:
-                    group = new IMS2D1AGroup(molecule,"R");
-                    description += "R map";
-                    break;
-                case IMS2D1A_U:
-                    group = new IMS2D1AGroup(molecule,"U");
-                    description += "U map";
-                    break;
-
-                case CLAR_RE:
-                    group = new ClarCoverREGroup(molecule, molecule.resonanceEnergyClar());
-                    break;
-
-                default:
-                    group = new MoleculeGroup(molecule);
-                    break;
-                }
-
-                BenzenoidPane benzenoidPane = new BenzenoidPane(collectionPane, null, group,
-                        description, molecule.getVerticesSolutions(), index, false, molecule.hasCheckedDatabase());
-                benzenoidPanes.add(benzenoidPane);
-
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-
-        index++;
-    }
-
-    return null;
-            }
-
-        };
-        }
-    };
-
-    calculateService.stateProperty().addListener((observable, oldValue, newValue) -> {
-        switch (newValue) {
-            case FAILED:
-            case CANCELLED:
-            case SUCCEEDED:
-                int pageCount = Math.max(1, (int) Math.ceil((double) benzenoidPanes.size() / PAGE_SIZE));
-                Pagination pagination = new Pagination(pageCount, 0);
-                pagination.setPageFactory(pageIndex -> {
-                    FlowPane page = new FlowPane();
-                    page.setHgap(20);
-                    page.setVgap(20);
-                    page.setPadding(new Insets(10));
-                    int start = pageIndex * PAGE_SIZE;
-                    int end = Math.min(start + PAGE_SIZE, benzenoidPanes.size());
-                    for (int i = start; i < end; i++) {
-                        page.getChildren().add(benzenoidPanes.get(i));
-                    }
-                    ScrollPane sp = new ScrollPane(page);
-                    sp.setFitToWidth(true);
-                    return sp;
-                });
-                displayArea.getChildren().setAll(pagination);
-                break;
-
-            default:
-                break;
-        }
-
-    });
-
-    calculateService.start();
-
-    gridPane.setPrefWidth(1400);
-
-    gridPane.setPadding(new Insets(20));
-    gridPane.setHgap(25);
-    gridPane.setVgap(15);
-
-    gridPane.setPrefWidth(gridPane.getPrefWidth());
-
-    gridPane.add(displayArea, 0, 0, 1, 4);
-
-    borderPane = new BorderPane();
-    selectedArea = null;
-
-    switch (displayedProperty) {
-
-    case PROPERTIES:
+        borderPane = new BorderPane();
         borderPane.setLeft(previousButton);
         borderPane.setCenter(propertiesLabel);
         borderPane.setRight(nextButton);
         selectedArea = benzenoidPropertiesArea;
-        break;
 
-    case FREQUENCIES:
-        borderPane.setLeft(previousButton);
-        borderPane.setCenter(IRSpectraLabel);
-        borderPane.setRight(nextButton);
-        selectedArea = IRSpectraArea;
-        break;
+        Label logsLabel = new Label("Logs");
+        Button clearButton = new Button();
+        clearButton.resize(30, 30);
+        clearButton.setStyle("-fx-background-color: transparent;");
+        ImageView view = new ImageView(new Image("/resources/graphics/icon-delete.png"));
+        clearButton.setPadding(new Insets(0));
+        clearButton.setGraphic(view);
+        clearButton.setOnAction(e -> parent.clearConsoles());
 
-        default:
-            // DO_NOTHING
-            break;
+        HBox logBox = new HBox(3.0);
+        logBox.getChildren().addAll(logsLabel, clearButton);
+        logBox.setAlignment(Pos.CENTER);
+
+        logsLabel.setFont(Font.font(Font.getDefault().getFamily(), FontWeight.BOLD, FontPosture.ITALIC, 15));
+        logsLabel.setMaxWidth(Double.MAX_VALUE);
+        logsLabel.setAlignment(Pos.CENTER);
+
+        benzenoidPropertiesArea.setEditable(false);
+
+        gridPane.add(displayArea, 0, 0, 1, 4);
+        gridPane.add(borderPane, 1, 0);
+        gridPane.add(selectedArea, 1, 1);
+        gridPane.add(logBox, 1, 2);
+        gridPane.add(console, 1, 3);
+
+        GridPane.setFillHeight(benzenoidPropertiesArea, true);
+
+        this.setContent(gridPane);
+
+        updateMoleculeDisplay();
+        refreshCollectionProperties();
     }
 
-    Label logsLabel = new Label("Logs");
+    public void refresh() {
+        if (!dirty) return;
+        dirty = false;
 
-    Button clearButton = new Button();
+        while (benzenoidPanes.size() < molecules.size()) benzenoidPanes.add(null);
+        while (benzenoidPanes.size() > molecules.size()) benzenoidPanes.remove(benzenoidPanes.size() - 1);
 
-    clearButton.resize(30, 30);
-    clearButton.setStyle("-fx-background-color: transparent;");
+        updateMoleculeDisplay();
+        refreshCollectionProperties();
+    }
 
-    Image imageAddButton;
+    private void updateMoleculeDisplay() {
+        int pageCount = Math.max(1, (int) Math.ceil((double) molecules.size() / getPageSize()));
+        int safePage = Math.min(currentPageIndex, pageCount - 1);
 
-    imageAddButton = new Image("/resources/graphics/icon-delete.png");
+        Pagination pagination = new Pagination(pageCount, safePage);
+        pagination.setPageFactory(pageIndex -> {
+            currentPageIndex = pageIndex;
+            FlowPane page = new FlowPane();
+            page.setHgap(20);
+            page.setVgap(20);
+            page.setPadding(new Insets(10));
+            int start = pageIndex * getPageSize();
+            int end = Math.min(start + getPageSize(), molecules.size());
+            for (int i = start; i < end; i++) {
+                if (benzenoidPanes.get(i) == null) {
+                    benzenoidPanes.set(i, buildBenzenoidPane(i));
+                }
+                if (benzenoidPanes.get(i) != null) {
+                    page.getChildren().add(benzenoidPanes.get(i));
+                }
+            }
+            ScrollPane sp = new ScrollPane(page);
+            sp.setFitToWidth(true);
+            return sp;
+        });
 
-    ImageView view = new ImageView(imageAddButton);
-    clearButton.setPadding(new Insets(0));
-    clearButton.setGraphic(view);
+        displayArea.getChildren().setAll(pagination);
+    }
 
-    clearButton.setOnAction(e -> parent.clearConsoles());
+    private BenzenoidPane buildBenzenoidPane(int i) {
+        Benzenoid molecule = molecules.get(i);
+        DisplayType displayType = displayTypes.get(i);
 
-    HBox logBox = new HBox(3.0);
-    logBox.getChildren().addAll(logsLabel, clearButton);
+        String description = molecule.getDescription();
+        if (description == null) description = "";
 
-    logBox.setAlignment(Pos.CENTER);
-
-    logsLabel.setFont(Font.font(Font.getDefault().getFamily(), FontWeight.BOLD, FontPosture.ITALIC, 15));
-    logsLabel.setMaxWidth(Double.MAX_VALUE);
-    logsLabel.setAlignment(Pos.CENTER);
-
-    benzenoidPropertiesArea.setEditable(false);
-
-    refreshCollectionProperties();
-
-    gridPane.add(borderPane, 1, 0);
-    gridPane.add(selectedArea, 1, 1);
-
-    gridPane.add(logBox, 1, 2);
-    gridPane.add(console, 1, 3);
-
-    GridPane.setFillHeight(benzenoidPropertiesArea, true);
-
-    this.setContent(gridPane);
-}
+        MoleculeGroup group;
+        try {
+            switch (displayType) {
+                case RE_LIN: {
+                    Aromaticity aromaticity = molecule.getAromaticity().get();
+                    double[][] circuits = aromaticity.getLocalCircuits();
+                    for (int j = 0; j < circuits.length; j++) {
+                        System.out.print("H" + j + " : ");
+                        for (int k = 0; k < circuits[j].length; k++) System.out.print(circuits[j][k] + " ");
+                        System.out.println();
+                    }
+                    for (int j = 0; j < molecule.getNbHexagons(); j++)
+                        System.out.println("H_" + j + " = " + aromaticity.getLocalAromaticity()[j]);
+                    group = new AromaticityGroup(molecule, aromaticity);
+                    break;
+                }
+                case RE_LIN_FAN: {
+                    Aromaticity aromaticity = LinFanAlgorithm.computeEnergy(molecule);
+                    aromaticity.normalize(molecule.getNbKekuleStructures());
+                    double[][] circuits = aromaticity.getLocalCircuits();
+                    for (int j = 0; j < circuits.length; j++) {
+                        System.out.print("H" + j + " : ");
+                        for (int k = 0; k < circuits[j].length; k++) System.out.print(circuits[j][k] + " ");
+                        System.out.println();
+                    }
+                    for (int j = 0; j < molecule.getNbHexagons(); j++)
+                        System.out.println("H_" + j + " = " + aromaticity.getLocalAromaticity()[j]);
+                    group = new AromaticityGroup(molecule, aromaticity);
+                    break;
+                }
+                case NICS_U:
+                    group = new NicsGroup(molecule, "U");
+                    description += "U";
+                    break;
+                case NICS_R:
+                    group = new NicsGroup(molecule, "R");
+                    description += "R";
+                    break;
+                case CLAR_COVER:
+                    group = new ClarCoverGroup(molecule, molecule.getClarCoverSolution());
+                    break;
+                case KEKULE:
+                    int[][] kekuleStructure = molecule.getKekuleStructures().get(i);
+                    group = new KekuleStructureGroup(molecule, kekuleStructure);
+                    description += "structure " + (i + 1);
+                    break;
+                case CLAR_COVER_FIXED:
+                    group = new ClarCoverFixedBondGroup(molecule, molecule.getClarCoverSolution(),
+                            molecule.getFixedBonds(), molecule.getFixedCircles());
+                    break;
+                case RBO:
+                    group = new RBOGroup(molecule);
+                    break;
+                case RADICALAR:
+                    group = new RadicalarClarCoverGroup(molecule);
+                    break;
+                case IMS2D1A_R:
+                    group = new IMS2D1AGroup(molecule, "R");
+                    description += "R map";
+                    break;
+                case IMS2D1A_U:
+                    group = new IMS2D1AGroup(molecule, "U");
+                    description += "U map";
+                    break;
+                case CLAR_RE:
+                    group = new ClarCoverREGroup(molecule, molecule.resonanceEnergyClar());
+                    break;
+                default:
+                    group = new MoleculeGroup(molecule);
+                    break;
+            }
+            return new BenzenoidPane(this, null, group, description,
+                    molecule.getVerticesSolutions(), i, false, molecule.hasCheckedDatabase());
+        } catch (IOException e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
 
     public void refreshCollectionProperties() {
 
@@ -603,14 +514,12 @@ protected Void call() {
         }
 
         for (int i = 0; i < moleculesToRemove.size(); i++) {
-
-            Benzenoid molecule = moleculesToRemove.get(i);
-            BenzenoidPane pane = panesToRemove.get(i);
-
-            molecules.remove(molecule);
-            selectedMolecules.remove(molecule);
-            benzenoidPanes.remove(pane);
+            molecules.remove(moleculesToRemove.get(i));
+            selectedMolecules.remove(moleculesToRemove.get(i));
         }
+
+        benzenoidPanes.clear();
+        for (int i = 0; i < molecules.size(); i++) benzenoidPanes.add(null);
 
         selectedBenzenoidPanes.clear();
 
@@ -657,16 +566,19 @@ protected Void call() {
     }
 
     public ArrayList<BenzenoidPane> getBenzenoidPanes() {
+        for (int i = 0; i < benzenoidPanes.size(); i++) {
+            if (benzenoidPanes.get(i) == null)
+                benzenoidPanes.set(i, buildBenzenoidPane(i));
+        }
         return benzenoidPanes;
     }
 
     public BenzenoidPane getLastBenzenoidPane() {
-      if (benzenoidPanes.size() == 0) {
-        return null;
-      }
-      else {
-        return benzenoidPanes.get(benzenoidPanes.size()-1);
-      }
+        if (benzenoidPanes.isEmpty()) return null;
+        int last = benzenoidPanes.size() - 1;
+        if (benzenoidPanes.get(last) == null)
+            benzenoidPanes.set(last, buildBenzenoidPane(last));
+        return benzenoidPanes.get(last);
     }
 
     public BenzenoidPane getHoveringPane() {
@@ -678,10 +590,8 @@ protected Void call() {
     }
 
     public void unselectAll() {
-
         for (BenzenoidPane benzenoidPane : benzenoidPanes) {
-
-            if (benzenoidPane.isSelected())
+            if (benzenoidPane != null && benzenoidPane.isSelected())
                 benzenoidPane.unselect();
         }
     }
@@ -696,9 +606,9 @@ protected Void call() {
 
     public void refreshColorScales() {
         for (int i = 0; i < benzenoidPanes.size(); i++) {
-            DisplayType displayType = displayTypes.get(i);
             BenzenoidPane benzenoidPane = benzenoidPanes.get(i);
-
+            if (benzenoidPane == null) continue;
+            DisplayType displayType = displayTypes.get(i);
             if (displayType == DisplayType.RE_LIN || displayType == DisplayType.RE_LIN_FAN) {
                 AromaticityGroup aromaticityGroup = (AromaticityGroup) benzenoidPane.getBenzenoidDraw();
                 aromaticityGroup.refreshColors();
@@ -717,6 +627,7 @@ protected Void call() {
             molecules.sort(Collections.reverseOrder());
         else
             Collections.sort(molecules);
+        Collections.fill(benzenoidPanes, null);
         dirty = true;
         refresh();
     }
@@ -750,7 +661,8 @@ protected Void call() {
 
     public void refreshRIType(RIType type) {
         for (BenzenoidPane benzenoidPane : benzenoidPanes) {
-            benzenoidPane.refreshRIType(type);
+            if (benzenoidPane != null)
+                benzenoidPane.refreshRIType(type);
         }
     }
 

@@ -5,15 +5,14 @@ import benzenoid.Benzenoid;
 import database.BenzenoidCriterion;
 import database.models.PropertiesEntry;
 import http.Post;
-import javafx.beans.value.ChangeListener;
-import javafx.beans.value.ObservableValue;
-import javafx.concurrent.Service;
+import javafx.application.Platform;
 import javafx.concurrent.Task;
-import javafx.concurrent.Worker.State;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.geometry.VPos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
@@ -23,7 +22,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontPosture;
 import javafx.scene.text.FontWeight;
-import spectrums.ResultLogFile;
 import utils.Utils;
 import view.collections.BenzenoidCollectionPane.DisplayType;
 import view.collections.BenzenoidCollectionsManagerPane;
@@ -31,7 +29,6 @@ import view.database.boxes.HBoxDatabaseCriterion;
 import view.database.boxes.HBoxDefaultDatabaseCriterion;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -55,6 +52,8 @@ public class DatabasePane extends ScrollPane {
 	private ArrayList<Benzenoid> molecules;
 
 	private Label titleLabel;
+	private Label statusLabel;
+	private ProgressIndicator searchIndicator;
 
 	public DatabasePane(BenzenoidApplication application) {
 		this.application = application;
@@ -83,6 +82,12 @@ public class DatabasePane extends ScrollPane {
 		Image image = new Image("/resources/graphics/icon-load.gif");
 		loadIcon = new ImageView(image);
 		loadIcon.resize(30, 30);
+
+		statusLabel = new Label();
+		statusLabel.setVisible(false);
+		searchIndicator = new ProgressIndicator(-1);
+		searchIndicator.setPrefSize(20, 20);
+		searchIndicator.setVisible(false);
 
 		ImageView imageAdd = new ImageView(new Image("/resources/graphics/icon-add.png"));
 
@@ -177,7 +182,8 @@ public class DatabasePane extends ScrollPane {
 		}
 
 		buttonsBox = new HBox(5.0);
-		buttonsBox.getChildren().addAll(closeButton, addButton, findButton);
+		buttonsBox.setAlignment(Pos.CENTER_LEFT);
+		buttonsBox.getChildren().addAll(closeButton, addButton, findButton, searchIndicator, statusLabel);
 
 		gridPane.add(buttonsBox, 0, nbCriterions + 1);
 	}
@@ -191,115 +197,110 @@ public class DatabasePane extends ScrollPane {
 		return criterions;
 	}
 
-	private void updateGUI() {
-		BenzenoidCollectionsManagerPane managerPane = application.getBenzenoidCollectionsPane();
-		managerPane.log("-> " + managerPane.getSelectedTab().getName(), false);
-		managerPane.getSelectedTab().refresh();
-		application.switchMode(application.getPanes().getCollectionsPane());
-	}
-
 	@SuppressWarnings("rawtypes")
 	private void findBenzenoids() {
 
-		try {
+		ArrayList<BenzenoidCriterion> criterions = getCriterions();
+		BenzenoidCollectionsManagerPane managerPane = application.getBenzenoidCollectionsPane();
 
-			ArrayList<BenzenoidCriterion> criterions = getCriterions();
+		managerPane.log("Requesting database", true);
+		for (BenzenoidCriterion criterion : criterions)
+			managerPane.log(criterion.toString(), false);
 
-			BenzenoidCollectionsManagerPane managerPane = application.getBenzenoidCollectionsPane();
+		String jsonInputString = buildJsonInputString(criterions);
 
-			managerPane.log("Requesting database", true);
-			for (BenzenoidCriterion criterion : criterions)
-				managerPane.log(criterion.toString(), false);
+		findButton.setDisable(true);
+		searchIndicator.setVisible(true);
+		statusLabel.setText("Connexion à la base de données...");
+		statusLabel.setVisible(true);
 
-			String jsonInputString = buildJsonInputString(criterions);
-			List<Map> results = Post.post("find_properties/", jsonInputString);
+		application.addTask("Find in database");
 
-			molecules = new ArrayList<>();
-			HashMap<String, ResultLogFile> logsResults = new HashMap<String, ResultLogFile>();
+		molecules = new ArrayList<>();
+		view.collections.BenzenoidCollectionPane selectedTab = managerPane.getSelectedTab();
 
-			if (results.size() > 0) {
+		Task<Void> searchTask = new Task<Void>() {
+			@Override
+			protected Void call() throws Exception {
+				List<Map> results = Post.post("find_properties/", jsonInputString);
+				final int total = results.size();
 
-				application.addTask("Find in database");
+				if (total == 0) {
+					Platform.runLater(() -> Utils.alert("No molecule found"));
+					return null;
+				}
 
-				final Service<Void> calculateService = new Service<Void>() {
+				Platform.runLater(() -> statusLabel.setText("0 / " + total + " molécules"));
 
-					@Override
-					protected Task<Void> createTask() {
-						return new Task<Void>() {
+				List<Benzenoid> batch = new ArrayList<>();
+				int count = 0;
+				int batchNumber = 0;
 
-							@Override
-							protected Void call() throws Exception {
-								int i = 0;
-								for (Map map : results) {
-									try {
+				for (Map map : results) {
+					if (isCancelled()) break;
+					count++;
+					try {
+						PropertiesEntry content = PropertiesEntry.buildQueryContent(map);
+						Benzenoid molecule = content.buildMolecule();
+						molecule.performCheckDatabase();
+						batch.add(molecule);
+					} catch (Exception e) {
+						e.printStackTrace();
+					}
 
-										PropertiesEntry content = PropertiesEntry.buildQueryContent(map);
+					if (batch.size() == 20 || count == total) {
+						if (!batch.isEmpty()) {
+							final List<Benzenoid> batchCopy = new ArrayList<>(batch);
+							final int finalCount = count;
+							final boolean isFirstBatch = (batchNumber == 0);
+							batch.clear();
+							batchNumber++;
 
-										Benzenoid molecule = null;
-
-										molecule = content.buildMolecule();
-                    					molecule.performCheckDatabase();
-
-										i++;
-
-										ResultLogFile resultLog = content.buildResultLogFile();
-
-										molecules.add(molecule);
-										logsResults.put(molecule.toString(), resultLog);
-
-										application.getBenzenoidCollectionsPane().getSelectedTab()
-												.addBenzenoid(molecule, DisplayType.BASIC);
-
-									} catch (Exception e) {
-										e.printStackTrace();
-										System.err.println("Erreur création molécule " + i);
-									}
+							Platform.runLater(() -> {
+								for (Benzenoid m : batchCopy) {
+									selectedTab.addBenzenoid(m, DisplayType.BASIC);
+									molecules.add(m);
 								}
-
-								return null;
-							}
-						};
-					}
-				};
-
-				calculateService.stateProperty().addListener(new ChangeListener<State>() {
-
-					@Override
-					public void changed(ObservableValue<? extends State> observable, State oldValue, State newValue) {
-
-						switch (newValue) {
-						case FAILED:
-							updateGUI();
-							application.removeTask("Find in database");
-							break;
-						case CANCELLED:
-							Utils.alert("Cancelled");
-							application.removeTask("Find in database");
-							break;
-						case SUCCEEDED:
-							updateGUI();
-							application.removeTask("Find in database");
-							break;
-
-						default:
-							break;
+								selectedTab.refresh();
+								statusLabel.setText(finalCount + " / " + total + " molécules");
+								if (isFirstBatch) {
+									application.switchMode(application.getPanes().getCollectionsPane());
+								}
+							});
 						}
-
 					}
+				}
 
-				});
-
-				calculateService.start();
+				return null;
 			}
+		};
 
-			else {
-				Utils.alert("No molecule found");
-			}
+		searchTask.setOnSucceeded(e -> {
+			managerPane.log("-> " + selectedTab.getName(), false);
+			findButton.setDisable(false);
+			searchIndicator.setVisible(false);
+			statusLabel.setVisible(false);
+			application.removeTask("Find in database");
+		});
 
-		} catch (Exception e1) {
+		searchTask.setOnFailed(e -> {
+			findButton.setDisable(false);
+			searchIndicator.setVisible(false);
+			statusLabel.setVisible(false);
+			application.removeTask("Find in database");
+			Utils.alert("Erreur lors de la requête sur la base de données");
+		});
 
-			e1.printStackTrace();
-		}
+		searchTask.setOnCancelled(e -> {
+			findButton.setDisable(false);
+			searchIndicator.setVisible(false);
+			statusLabel.setVisible(false);
+			application.removeTask("Find in database");
+		});
+
+		Thread thread = new Thread(searchTask);
+		thread.setDaemon(true);
+		thread.start();
 	}
 
 	public void setHBox(int index, HBoxDatabaseCriterion hbox) {
